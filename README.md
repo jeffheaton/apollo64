@@ -55,6 +55,7 @@ Edit a numbered line and use `SAVE"MY EDIT",8` to keep a separate copy. The laun
 | `make smoke` | Log in by handle and by user number in VICE. Both must reach BBS stats with the right handle on disposable disks. |
 | `make integrity` | Run VICE with a 1541 and check the saved user records, feedback and catalogs, including a timeout and a full disk. |
 | `make stability` | Exercise log flushes, feedback exits, invalid input, unreadable posts and Punter uploads in VICE. |
+| `make correctness` | Check caller time and counts, the post office, download lookup, baud rates and saved sysop settings in VICE. |
 
 The VICE tests run in console mode using temporary disk copies. They leave your session disks alone. Set `VICE=/path/to/x64sc` if needed. The longer suites boot several disks and can take a few minutes.
 

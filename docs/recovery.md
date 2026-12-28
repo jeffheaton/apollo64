@@ -53,6 +53,19 @@ Run `make stability` for the [VICE regression tests](../tools/stability.py).
 * **Uploads.** Punter receives into `+A64.UP` on the destination disk. Apollo checks the receiver and drive results before renaming the file and granting credit. A preexisting staging file blocks uploads. Inspect it before removing it after a power failure. The tests feed packets into the emulated KERNAL receive buffer and simulate carrier loss during the final handshake. They check the file, catalog, activity log and credits. This leaves the original 6510 receiver in control of the transfer result. Physical modem timing remains untested.
 * **Input.** The tests enter zero and then 300 baud in MiniTerm, and try Delete on an empty sysop ad before editing it.
 
+## Caller and sysop behavior
+
+Run `make correctness` for the [VICE regression tests](../tools/correctness.py). Each test boots a disposable disk with a stock NTSC C64 and a 1541.
+
+* **Session time.** Field 4 of `+USERLOG` is the daily allowance. Field 5 holds the minutes remaining. A same-day login resumes field 5, and a different date restores field 4. The live timer at 835 holds 0–255 minutes. An expired caller goes to logoff before the mailbox check. Unlimited accounts keep `N/A`. The date format and original two-digit year comparison are unchanged.
+* **Daily totals.** The idle screen and login stats use the same caller count. Address 851 holds the low byte and 853 holds the high byte. Both survive a BASIC restart and the existing midnight routine clears them. Address 850 is the maintenance flag. The post counter at 852 stops at 255 because zero can trigger a network call.
+* **Messages.** Post office choice 3 sends feedback and 4 reads mail. Read and post accept only the bases available at the caller’s access level. An empty or invalid list returns to the main menu. The sysop command list labels `*` as Edit Stats, matching the disk menus.
+* **Downloads.** Single and multiple downloads share one lookup. It accepts an exact filename or a list number, including the last entry. It recognizes either order of the reverse-video and yellow codes and both separators before the file type. The tests check selection through the Punter send prompts. They do not require a remote modem.
+* **Modem.** The BBS baud command, MiniTerm and the sysop maximum accept whole numbers from 50 to 600, plus 1200 and 2400. Press Return at the BBS baud prompt to cancel. Edit the modem initialization string with **A** under **Misc Stuff**.
+* **Saved settings.** Lowest Message updates the fourth field of `+HOLD`. Changing it alone leaves `+MESSAGE BASE` intact. A network password adds one optional line after the maximum baud rate in `+CONFIG`. Older disks work without it. Return keeps a password, and `-` clears the network password and removes its line. Both passwords are masked on screen and stored as plain text on disk. Use **Back Stats to Disk** and confirm with **Y** to save. Apollo checks for the optional network overlays before trying to load them.
+
+**VICE 3.10 observation.** On a repacked test disk with three extra programs and no catalog entries, login stalled at “Checking your mailbox.” The C64 was waiting in the KERNAL serial routine at `$ED58` during BASIC line 9502. VICE 3.11 completed the same test. The empty-catalog regression uses the original disk layout, which already has an empty catalog. The cause of the stall on the repacked disk remains open.
+
 ## Editing constraints
 
 * The main file has the conventional `$0801` header. Once relocated, its first free byte is `$0F01` plus the PRG length minus the two-byte header. Variables, arrays and strings also need space below `$A000`. The build rejects outright overlaps, but the remaining memory is shared.

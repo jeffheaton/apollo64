@@ -44,10 +44,10 @@ class Monitor:
         self.commands.append(f'bsave "{name}" 0 {region}')
         self.checks.append((name, expected))
 
-    def boot_to_idle(self):
+    def boot_to_idle(self, start_time="091500"):
         self.wait("reg_line")
         self.expect("PLEASE ENTER TIME(HHMMSS)>")
-        for answer in ("091500", "a", "09", "18"):
+        for answer in (start_time, "a", "09", "18"):
             self.wait("reg_line", answer + RETURN)
         self.wait(None, "89" + RETURN, 55311)
         self.wait(None, r"\x20", 10030)  # Skip the missing EVENT overlay.
