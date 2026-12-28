@@ -18,7 +18,7 @@ The original listings remain in the repository for historical reference. Some PE
 
 * The active `BOOT` on side 1 loads at `$02C0`. Its packed data begins at `$08F0`. The expanded image starts at `$0801` and ends at `$CFFE`. The compiled startup program occupies the low part of that image. The BBS needs the code under BASIC ROM at `$B000–$B967` and the interface at `$C000–$CFFE`. The original `SCREEN` file adds 138 bytes at `$BD00`. [The classic check](../tools/classic.py) expands the original only for comparison.
 * An older, deleted copy of `BOOT` survives on side 1 starting at track 17, sector 6. Its uncompiled BASIC explains the startup sequence and preserves the PETSCII artwork. The new loader reuses that artwork and replaces the disk swap with a single-disk startup. There is no warm-start vector trick, compiled loader, or packed executable in the build.
-* Side 2 already contains the complete tokenized BASIC programs. The main file has 850 lines and the sysop overlay has 217. The build preserves even the four unused bytes after the overlay's end marker. The [tokenizer](../tools/basic.py) reconstructs the line links, numeric tokens and PETSCII directly from printable source.
+* Side 2 already contains the complete tokenized BASIC programs. The original main file has 850 lines and the sysop overlay has 217. The build preserves even the four unused bytes after the overlay's end marker. The [tokenizer](../tools/basic.py) reconstructs the line links, numeric tokens and PETSCII directly from printable source.
 
 ## How startup works
 
@@ -27,9 +27,25 @@ The original listings remain in the repository for historical reference. Some PE
 3. Like the surviving original loader, it prints `LOAD"+APOLLO64",8` and `RUN` on the appropriate screen rows, then queues two Return keys. This lets the BASIC ROM relocate the program, relink it and set up variables for its actual length. Keep the screen positions in lines 630–640 intact when editing the splash.
 4. The main program reads `+CONFIG`, `+HOLD`, `+DATA` and `+MESSAGE BASE` and asks for the time. The original modem interface is unchanged.
 
+## Handle lookup fix
+
+The original BASIC stopped reading a handle match after the first field. Login could then reach line 10211 with an empty name and call `ASC("")`. Lines 6070–6071 now call the same record reader at 3001 as numeric lookup. It repositions the open relative file at the matched record, loads the fields into the caller's selected user array and closes the file. The search still scans handles in order.
+
+The [VICE test](../tools/smoke.py) uses temporary credentials on disposable disk copies and verifies that both login methods reach the stats screen and populate the status panel. The 1989 disks remain unchanged. For a byte-identical comparison of the original programs, the pre-fix source build is at commit `c9c0760`.
+
+## Protecting board data
+
+* **User records.** Registration keeps the pending slot in `NI%`. It remembers the first deleted record while checking later handles for duplicates. `ID%` stays zero until the stats screen, so a timeout cannot write an unfinished account or change a new account's initial time allowance. Lines 3100–3120 check the 240-byte limit including all 18 field terminators before writing `+USERLOG`. Error 51 means the record is too long. The editor checks the requested field and permissions before changing the record.
+* **Messages.** The shared editor counts a line after storing the text. Slash commands such as `/U` leave the line count alone. Line 44 is included when the editor saves automatically.
+* **Catalogs.** The sysop overlay requires an explicit **Y** to save. It skips unchanged catalogs and copies all bytes after the six header fields when a header changes. The catalog index is saved after the catalogs. File area edits leave the message base alone.
+
+The overlay stages one file at a time on the selected drive. It needs space for the new copy. It checks drive status before renaming the original to `+A64.OLD`, installing `+A64.NEW` and removing the backup. Earlier files can already be updated if a later one fails. If an interruption leaves either temporary file behind, back up the disk and inspect those files before retrying.
+
+Run `make integrity` to [exercise the fixes](../tools/integrity.py) on disposable VICE disks. The tests drive the actual BASIC prompts, advance the emulated idle clock for timeouts and inspect the resulting D64 files after VICE exits.
+
 ## Editing constraints
 
-* The main file has the conventional `$0801` header. Once relocated, its first free byte is `$8430`. Variables, arrays and strings also need space below `$A000`. The build rejects outright overlaps, but the remaining memory is shared.
+* The main file has the conventional `$0801` header. Once relocated, its first free byte is `$0F01` plus the PRG length minus the two-byte header. Variables, arrays and strings also need space below `$A000`. The build rejects outright overlaps, but the remaining memory is shared.
 * The sysop overlay loads over the front of the main program while its variables remain resident. The overlay must fit inside the main program. The assembly routine `run_overlay` assumes the seven arrays in BASIC lines 60010–60020 occupy 449 bytes. Review that constant before changing their dimensions.
 * The new directory and block availability map are built from scratch. [The disk builder](../tools/d64.py) retains the system data from side 2 at its original sector addresses, including the relative user file and its side sector. It corrects the block count for `+FEEDBACK` and leaves unallocated sectors empty. It does not copy deleted files into the new image.
-* The archived disk lacks the event and network overlays referenced as `+OVL EVENT`, `+OVL NET1` and `+OVL NET2`. Optional greeting files such as `+TITLE 1` and `+AUTO` are absent too. The rebuild does not invent replacements. The [VICE test](../tools/smoke.py) exercises the local path through the user ID prompt. Modem calls, transfers and extended sessions require separate testing.
+* The archived disk lacks the event and network overlays referenced as `+OVL EVENT`, `+OVL NET1` and `+OVL NET2`. Optional greeting files such as `+TITLE 1` and `+AUTO` are absent too. The rebuild does not invent replacements. Modem calls, transfers and extended sessions require separate testing.

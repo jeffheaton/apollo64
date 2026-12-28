@@ -51,8 +51,11 @@ Edit a numbered line and use `SAVE"MY EDIT",8` to keep a separate copy. The laun
 | Command | What it checks |
 | --- | --- |
 | `make test` | BASIC tokenization, directory order, file contents, relative records, block allocation, resizing and reproducibility |
-| `make classic` | The tests above plus a byte comparison with the original release. Intentional source edits can fail this comparison. |
-| `make smoke` | Boot through the local user ID prompt in VICE on a disposable disk, with an emulated 1541 |
+| `make classic` | The tests above plus a strict byte comparison with the 1989 release. The fixes intentionally change `+APOLLO64` and `+OVL SYSOP 1`. |
+| `make smoke` | Log in by handle and by user number in VICE. Both must reach BBS stats with the right handle on disposable disks. |
+| `make integrity` | Run VICE with a 1541 and check the saved user records, feedback and catalogs, including a timeout and a full disk. |
+
+The VICE tests run in console mode using temporary disk copies. They leave your session disks alone. Set `VICE=/path/to/x64sc` for either test if needed.
 
 See [Recovery and disk layout](docs/recovery.md) for the source map, memory constraints, and known gaps in the archive.
 

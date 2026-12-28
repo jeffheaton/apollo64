@@ -7,77 +7,114 @@ import subprocess
 import sys
 import tempfile
 
+from tools.d64 import Disk, offset
 
-def monitor_commands(labels):
-    # The ROM statement loop at $A7AE exposes the current BASIC line in $39/$3A.
-    # Watch the time prompt, skip the missing EVENT overlay, then log in locally.
-    def at_line(number):
-        return (f"break exec $a7ae if (@cpu:$39 == ${number & 255:02x}) "
-                f"&& (@cpu:$3a == ${number >> 8:02x})")
+RETURN = r"\x0d"
 
-    return rf"""break exec {labels['reg_line']}
-x
-bsave "time.bin" 0 $0400 $07e7
-keybuf 091500\x0d
-x
-keybuf a\x0d
-x
-keybuf 09\x0d
-x
-keybuf 18\x0d
-x
-keybuf 89\x0d
-delete 1
-{at_line(55311)}
-x
-keybuf \x20
-delete 1
-{at_line(10030)}
-x
-bsave "waiting.bin" 0 $0400 $07e7
-delete 1
-break exec {labels['get_key']}
-keybuf l
-x
-keybuf \x0d
-x
-keybuf \x14
-delete 1
-break exec {labels['reg_line']}
-x
-bsave "login.bin" 0 $0400 $07e7
-quit
-"""
+
+class Monitor:
+    """Queue keystrokes at actual C64 prompts, independent of host speed."""
+
+    def __init__(self):
+        self.labels = dict(re.findall(r"^(\w+)\s*=\s*(\$[0-9a-fA-F]+)",
+                                      Path("build/interface.lbl").read_text(), re.MULTILINE))
+        self.commands = []
+        self.checks = []
+
+    def wait(self, label, keys="", line=None):
+        # $A7AE is the BASIC statement loop. $39/$3A identify the current
+        # line, also useful to distinguish calls into the same input routine.
+        address = self.labels[label] if label else "$a7ae"
+        command = f"break exec {address}"
+        if line is not None:
+            command += (f" if (@cpu:$39 == ${line & 255:02x})"
+                        f" && (@cpu:$3a == ${line >> 8:02x})")
+        self.commands.append(command)
+        if keys:
+            self.commands.append(f"keybuf {keys}")
+        self.commands.extend(["x", "delete 1"])
+
+    def expect(self, text, region="$0400 $07e7"):
+        name = f"check{len(self.checks)}.bin"
+        self.commands.append(f'bsave "{name}" 0 {region}')
+        self.checks.append((name, text))
+
+    def boot(self):
+        self.wait("reg_line")
+        self.expect("PLEASE ENTER TIME(HHMMSS)>")
+        for answer in ("091500", "a", "09", "18"):
+            self.wait("reg_line", answer + RETURN)
+        self.wait(None, "89" + RETURN, 55311)
+        self.wait(None, r"\x20", 10030)  # Skip the missing EVENT overlay.
+        self.expect("CALLERS.")
+        self.local_call()
+
+    def local_call(self):
+        self.wait("get_key", "l", 10110)
+        self.wait("get_key", RETURN, 10127)
+        self.wait("reg_line", r"\x14", 6010)
+        self.expect("PLEASE ENTER USER ID#")
+
+    def login(self, user):
+        self.wait("reg_line", user + RETURN, 10190)
+        self.wait("reg_line", "check" + RETURN, 10208)
+        self.wait(None, "1234" + RETURN, 10270)
+        self.expect("BBS STATS")
+        self.expect("SYSOP", "$02bc $02c5")  # Handle in the status panel.
+
+    def run(self, emulator, image, case):
+        executable = shutil.which(emulator)
+        if not executable:
+            raise SystemExit("Install VICE or set VICE=/path/to/x64sc")
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            (temp / "test.d64").write_bytes(image)
+            script = "\n".join([*self.commands, "quit", ""])
+            (temp / "boot.mon").write_text(script, encoding="ascii")
+            result = subprocess.run([
+                str(Path(executable).resolve()), "-default", "-console", "-silent",
+                "-warp", "+sound", "-ntsc", "-drive8type", "1541", "-drive8truedrive",
+                "+trapdevice8", "-8", "test.d64", "-keybuf", r'load"*",8,1\nrun\n',
+                "-limitcycles", "400000000", "-initbreak", "reset", "-moncommands", "boot.mon",
+            ], cwd=temp, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+            if result.returncode:
+                raise SystemExit((result.stdout + result.stderr).decode(errors="replace")
+                                 + f"\nVICE failed during {case}")
+            for name, prompt in self.checks:
+                # Ignore the character set and reverse video bits in screen RAM.
+                expected = bytes(ord(c) & 63 for c in prompt)
+                dump = temp / name
+                if not dump.exists() or expected not in bytes(b & 63 for b in dump.read_bytes()):
+                    raise SystemExit(f"{case} failed: missing {prompt} in {name}")
+            return Disk((temp / "test.d64").read_bytes())
+
+
+def test_disk():
+    # Give record 1 test credentials only on the disposable disk. Keep the
+    # original record length and the 1541 relative file's side sector intact.
+    image = bytearray(Path("build/apollo64.d64").read_bytes())
+    disk = Disk(image)
+    log = next(e for e in disk.entries() if e.name == "+USERLOG")
+    start = offset(*log.start) + 2
+    size = log.metadata[2]
+    fields = image[start:start + size].split(b"\r")
+    fields[1] = b"CHECK"
+    fields[6] = b"555-555-1234"
+    record = b"\r".join(fields)
+    if len(record) != size:
+        raise ValueError("unexpected user record layout")
+    image[start:start + size] = record
+    return image
 
 
 def smoke(emulator):
-    executable = shutil.which(emulator)
-    if not executable:
-        raise SystemExit("Install VICE or set VICE=/path/to/x64sc")
-    labels = dict(re.findall(r"^(\w+)\s*=\s*(\$[0-9a-fA-F]+)",
-                             Path("build/interface.lbl").read_text(), re.MULTILINE))
-    with tempfile.TemporaryDirectory() as directory:
-        temp = Path(directory)
-        shutil.copyfile("build/apollo64.d64", temp / "test.d64")
-        (temp / "boot.mon").write_text(monitor_commands(labels), encoding="ascii")
-        result = subprocess.run([
-            str(Path(executable).resolve()), "-default", "-console", "-silent",
-            "-warp", "+sound", "-ntsc", "-drive8type", "1541", "-drive8truedrive",
-            "+trapdevice8", "-8", "test.d64", "-keybuf", r'load"*",8,1\nrun\n',
-            "-limitcycles", "400000000", "-initbreak", "reset", "-moncommands", "boot.mon",
-        ], cwd=temp, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
-        if result.returncode:
-            raise SystemExit((result.stdout + result.stderr).decode(errors="replace")
-                             + "\nVICE failed to reach the login prompt")
-        for name, prompt in (("time", "PLEASE ENTER TIME(HHMMSS)>"),
-                             ("waiting", "CALLERS."),
-                             ("login", "PLEASE ENTER USER ID#")):
-            # Ignore the character set and reverse video bits in screen RAM.
-            expected = bytes(ord(c) & 63 for c in prompt)
-            dump = temp / f"{name}.bin"
-            if not dump.exists() or expected not in bytes(b & 63 for b in dump.read_bytes()):
-                raise SystemExit(f"Missing {name} prompt in VICE: {prompt}")
-            print(f"VICE reached {prompt}")
+    image = test_disk()
+    for login in ("sysop", "1"):
+        monitor = Monitor()
+        monitor.boot()
+        monitor.login(login)
+        monitor.run(emulator, image, f"login as {login}")
+        print(f"VICE reached BBS stats as SYSOP using {login}", flush=True)
 
 
 if __name__ == "__main__":
