@@ -6,11 +6,13 @@ The reference is the pair of disk images included at Git tag `1989-classic-apoll
 
 | Disk file | Source | Purpose |
 | --- | --- | --- |
-| `BOOT` | [boot.bas](../src/boot.bas) | Listable startup program and the original PETSCII splash |
+| `BOOT` | [boot.bas](../src/boot.bas) | Listable startup program and splash with the original PETSCII logo |
 | `INTERFACE` | [interface.asm](../src/interface.asm) | 6510 routines, including the `@` commands, interrupt handler, display and modem I/O |
 | `+APOLLO64` | [apollo.bas](../src/apollo.bas) | Main BBS in BASIC V2, including setup, calls, messages and transfers |
 | `+OVL SYSOP 1` | [sysop.bas](../src/sysop.bas) | BASIC configuration overlay |
 | `+PRT 1` | [punter.asm](../src/punter.asm) | Punter file transfer routines, loaded at `$A000` |
+
+The version is display text in four places. See line 510 in both `boot.bas` and `sysop.bas`, `VR$` on line 60000 in `apollo.bas`, and `panel_title` in `interface.asm`. The old number after V1.0 was a license serial. The open source build omits it.
 
 The original listings remain in the repository for historical reference. Some PETSCII control codes were lost in `a64_bas.txt`. The older `a64-interface.asm` lacks, among other things, the disk release's `@F` field reader and `@L` overlay loader. The recovered assembly has reconstructed names and comments. The byte comparison tests the generated code, not the interpretation of each label.
 
@@ -57,14 +59,34 @@ Run `make stability` for the [VICE regression tests](../tools/stability.py).
 
 Run `make correctness` for the [VICE regression tests](../tools/correctness.py). Each test boots a disposable disk with a stock NTSC C64 and a 1541.
 
-* **Session time.** Field 4 of `+USERLOG` is the daily allowance. Field 5 holds the minutes remaining. A same-day login resumes field 5, and a different date restores field 4. The live timer at 835 holds 0–255 minutes. An expired caller goes to logoff before the mailbox check. Unlimited accounts keep `N/A`. The date format and original two-digit year comparison are unchanged.
+* **Session time.** Field 4 of `+USERLOG` is the daily allowance. Field 5 holds the minutes remaining. A same-day login resumes field 5, and a different date restores field 4. The live timer at 835 holds 0–255 minutes. An expired caller goes to logoff before the mailbox check. Unlimited accounts keep `N/A`.
 * **Daily totals.** The idle screen and login stats use the same caller count. Address 851 holds the low byte and 853 holds the high byte. Both survive a BASIC restart and the existing midnight routine clears them. Address 850 is the maintenance flag. The post counter at 852 stops at 255 because zero can trigger a network call.
 * **Messages.** Post office choice 3 sends feedback and 4 reads mail. Read and post accept only the bases available at the caller’s access level. An empty or invalid list returns to the main menu. The sysop command list labels `*` as Edit Stats, matching the disk menus.
 * **Downloads.** Single and multiple downloads share one lookup. It accepts an exact filename or a list number, including the last entry. It recognizes either order of the reverse-video and yellow codes and both separators before the file type. The tests check selection through the Punter send prompts. They do not require a remote modem.
 * **Modem.** The BBS baud command, MiniTerm and the sysop maximum accept whole numbers from 50 to 600, plus 1200 and 2400. Press Return at the BBS baud prompt to cancel. Edit the modem initialization string with **A** under **Misc Stuff**.
 * **Saved settings.** Lowest Message updates the fourth field of `+HOLD`. Changing it alone leaves `+MESSAGE BASE` intact. A network password adds one optional line after the maximum baud rate in `+CONFIG`. Older disks work without it. Return keeps a password, and `-` clears the network password and removes its line. Both passwords are masked on screen and stored as plain text on disk. Use **Back Stats to Disk** and confirm with **Y** to save. Apollo checks for the optional network overlays before trying to load them.
 
-**VICE 3.10 observation.** On a repacked test disk with three extra programs and no catalog entries, login stalled at “Checking your mailbox.” The C64 was waiting in the KERNAL serial routine at `$ED58` during BASIC line 9502. VICE 3.11 completed the same test. The empty-catalog regression uses the original disk layout, which already has an empty catalog. The cause of the stall on the repacked disk remains open.
+## Dates and the C64 clock
+
+Enter a four-digit year at startup or in the sysop time editor. For old records and two-digit input, Apollo treats `80`–`99` as 1980–1999 and `00`–`79` as 2000–2079. This preserves dates from the original board. Use all four digits outside that window.
+
+| Location | Date format |
+| --- | --- |
+| Last login in `+USERLOG`, field 3 | New saves use eight digits, `YYYYMMDD`, within the existing 240-byte REL record. The reader expands valid dates for display and comparison. |
+| Messages, feedback, activity log and upload listings | New timestamps use `MM/DD/YYYY`. Shortening `A.M.` and `P.M.` to `AM` and `PM` keeps the timestamp the same width on a 40-column screen. |
+| New Scan | Accepts old and new dates, including mixed catalog entries. Return uses the caller's last login. Only uploads strictly after the cutoff qualify. |
+
+The build retains the archived records byte for byte. A caller's record changes when the running board saves it. Back up a session before using it with an older Apollo release, which expects two-digit dates.
+
+The BASIC call `SYS49209,Z$,Z$` accepts `MM/DD/YY`, `MM/DD/YYYY` or `YYYYMMDD`. It returns the date as `MM/DD/YYYY` and puts the month, day and years since 1900 at 864–866. Invalid input leaves the destination string alone and sets 864 to zero. The parser and the midnight interrupt share one Gregorian month-length routine. BASIC line 9800 uses a sortable key with 512 slots per year and 32 per month.
+
+The year byte at 862 covers 1900–2155. At the upper limit, the date stays at December 31, 2155 and daily counters still reset. The interrupt watches CIA 2 advance from 11:59 PM to midnight. Address 863 prevents a manual clock change from counting as a new day.
+
+Run `make y2k` for the [VICE calendar tests](../tools/y2k.py). The suite enters 11:59:59 PM on December 31, 1999 at the normal prompts, then checks the date, KERNAL clock and daily counters. It also exercises century leap rules, the sysop clock, a full user record and catalogs with both date widths.
+
+## Cursor and 1541 timing
+
+During a disk operation, the VIC-II could fetch the cursor sprite and character data at the same time, delaying the C64 long enough to miss the 1541's end-of-information signal. This could leave the KERNAL waiting at `$ED58` while opening a file. Apollo now enables the cursor sprite during keyboard input and MiniTerm and disables it before returning to disk work. The calendar test checks the sprite register during login and the next disk command.
 
 ## Editing constraints
 

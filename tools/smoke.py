@@ -25,7 +25,7 @@ class Monitor:
         self.commands = []
         self.checks = []
 
-    def wait(self, label, keys="", line=None):
+    def wait(self, label, keys="", line=None, *, condition=None):
         # $A7AE is the BASIC statement loop. $39/$3A identify the current
         # line, also useful to distinguish calls into the same input routine.
         address = self.labels[label] if label else "$a7ae"
@@ -33,23 +33,26 @@ class Monitor:
         if line is not None:
             command += (f" if (@cpu:$39 == ${line & 255:02x})"
                         f" && (@cpu:$3a == ${line >> 8:02x})")
+        if condition:
+            command += (" && " if line is not None else " if ") + condition
         self.commands.append(command)
         if keys:
             self.commands.append(f"keybuf {keys}")
         self.commands.extend(["x", "delete 1"])
 
-    def expect(self, expected, region="$0400 $07e7"):
+    def expect(self, expected, region="$0400 $07e7", *, absent=False):
         """Find screen text or compare a memory range with exact bytes."""
         name = f"check{len(self.checks)}.bin"
         self.commands.append(f'bsave "{name}" 0 {region}')
-        self.checks.append((name, expected))
+        self.checks.append((name, expected, absent))
 
-    def boot_to_idle(self, start_time="091500"):
+    def boot_to_idle(self, start_time="091500", *, date="09/18/89", period="a"):
         self.wait("reg_line")
         self.expect("PLEASE ENTER TIME(HHMMSS)>")
-        for answer in (start_time, "a", "09", "18"):
+        month, day, year = date.split("/")
+        for answer in (start_time, period, month, day):
             self.wait("reg_line", answer + RETURN)
-        self.wait(None, "89" + RETURN, 55311)
+        self.wait(None, year + RETURN, 55311)
         self.wait(None, r"\x20", 10030)  # Skip the missing EVENT overlay.
         self.expect("CALLERS.")
 
@@ -70,7 +73,7 @@ class Monitor:
         self.expect("BBS STATS")
         self.expect(handle, "$02bc $02c5")  # Handle in the status panel.
 
-    def run(self, emulator, image, case):
+    def run(self, emulator, image, case, *, cycles=400_000_000):
         executable = shutil.which(emulator)
         if not executable:
             raise SystemExit("Install VICE or set VICE=/path/to/x64sc")
@@ -83,24 +86,26 @@ class Monitor:
                 str(Path(executable).resolve()), "-default", "-console", "-silent",
                 "-warp", "+sound", "-ntsc", "-drive8type", "1541", "-drive8truedrive",
                 "+trapdevice8", "-8", "test.d64", "-keybuf", r'load"*",8,1\nrun\n',
-                "-limitcycles", "400000000", "-initbreak", "reset", "-moncommands", "boot.mon",
+                "-limitcycles", str(cycles), "-initbreak", "reset", "-moncommands", "boot.mon",
             ], cwd=temp, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
             if result.returncode:
                 raise SystemExit((result.stdout + result.stderr).decode(errors="replace")
                                  + f"\nVICE failed during {case}")
-            for name, prompt in self.checks:
+            for name, prompt, absent in self.checks:
                 dump = temp / name
                 if not dump.exists():
                     raise SystemExit(f"{case} failed: missing VICE dump {name}")
                 data = dump.read_bytes()
                 if isinstance(prompt, bytes):
-                    if data != prompt:
+                    if (data == prompt) == absent:
                         raise SystemExit(f"{case} failed: unexpected memory contents in {name}")
                     continue
                 # Ignore the character set and reverse video bits in screen RAM.
                 expected = bytes(ord(c) & 63 for c in prompt)
-                if expected not in bytes(b & 63 for b in data):
-                    raise SystemExit(f"{case} failed: missing {prompt} in {name}")
+                found = expected in bytes(b & 63 for b in data)
+                if found == absent:
+                    problem = "unexpected" if absent else "missing"
+                    raise SystemExit(f"{case} failed: {problem} {prompt} in {name}")
             return Disk((temp / "test.d64").read_bytes())
 
 
@@ -127,8 +132,14 @@ def smoke(emulator):
     image = test_disk()
     for login in ("sysop", "1"):
         monitor = Monitor()
+        # The splash must survive setup of the queued LOAD/RUN and help panel.
+        monitor.wait(None, line=660)
+        monitor.expect("COPYRIGHT (C) 2026 BY JEFF HEATON")
+        monitor.expect("LGPL V3  -  WWW.HEATONRESEARCH.COM", "$06d0 $06f7")  # Row 18.
+        monitor.expect("(C) 2026 JEFF HEATON  -  LGPL V3", "$07c0 $07e7")
         monitor.boot()
         monitor.login(login)
+        monitor.expect("RUNNING: APOLLO64 V1.1 LGPL V3")
         monitor.run(emulator, image, f"login as {login}")
         print(f"VICE reached BBS stats as SYSOP using {login}", flush=True)
 

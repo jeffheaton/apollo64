@@ -5,17 +5,17 @@
 40 GOTO500
 170 @P"{clr}{white}LOADING BBS...":CLOSE5:OPEN5,VAL(DV$(3,0)),5,"+APOLLO64,P,R"
 180 POKE1020,255:@L
-500 @P"{clr}{red}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{lightgray} ";
-501 @P"  {orange}{$a2}{$a2}{$a2}{white}{$a2}{$bb}{orange}{$a2}{white}{$ac}{$a2}{$bb}{orange}{$a2}{$a2}{white}{$a2}{$bb}{orange}{$a2}{white}{$ac}{orange}{$a2}{$a2}{$a2}{white}{$1a}{orange}{$a2}{$a2}{$a2}{$a2}{white}{$a2}{$bb}{orange}";
+500 @P"{clr}{red} {$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{$b9}{lightgray} ";
+501 @P"  {orange}{$a2}{$a2}{$a2}{white}{$a2}{$bb}{orange}{$a2}{white}{$ac}{$a2}{$bb}{orange}{$a2}{$a2}{white}{$a2}{$bb}{orange}{$a2}{white}{$ac}{orange}{$a2}{$a2}{$a2}{white}{$ac}{orange}{$a2}{$a2}{$a2}{$a2}{white}{$a2}{$bb}{orange}";
 502 @P"{$a2}{$a2}{$a2}{$a2}{white}{$a2}{$bb}{orange}{$a2}{$a2}{white}{$ac}{$bb}{orange}{$a2}{$a2}{lightgray}   {yellow}{rvs}{$b8}{$b8}{white}{$a1}{off}{$a2}{rvs}{$be}{yellow}{$b8}{white}{$a1}{off}{$a2}{rvs}{$bf}{yellow}{$b8}";
 503 @P"{white}{$a1}{yellow}{$b8}{white}{$a1}{yellow}{$b8}{white}{$a1}{yellow}{$b8}{$b8}{$b8}{white}{$a1}{yellow}{$b8}{$b8}{$b8}{white}{$a1}{yellow}{$b8}{white}{$a1}{yellow}{$b8}{$b8}{$b8}{white}{$a1}{off}{$a2}{$bb}{yellow}{rvs}{$b8}{white}{off}";
 504 @P"{$ac}{rvs}{$bc}{$bc}{yellow}{$b8}{$b8}{lightgray}{off}   {green}{rvs}{$b7}{$b7}{white}{$a1}{green}{$b7}{white}{$a1}{green}{$b7}{white}{$a1}{green}{$b7}{$b7}{$b7}{white}{off}{$bc}{$a2}{rvs}{$bf}{green}{$b7}{white}{$a1}";
 505 @P"{off}{$a2}{$a2}{green}{rvs}{$b7}{white}{$a1}{off}{$a2}{$a2}{green}{rvs}{$b7}{white}{off}{$bc}{$a2}{rvs}{$bf}{green}{$b7}{$b7}{$b7}{white}{off}{$bc}{$a2}{rvs}{$bf}{green}{$b7}{$b7}{$b7}{white}{off}{$a1}{green}{rvs}{$b7}";
 506 @P"{$b7}{lightgray}{off}   {blue}{rvs}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}{$a3}";
 507 @P"{$a3}{$a3}{$a3}{$a3}{$a3}{lightgray}{off}"
-510 @P"{white}* *APOLLO64 SYSTEM DISK CONFIG V1.0* *"
-520 @P"{down}   COPYRIGHT (C)1989 BY JEFF HEATON"
-530 @P"{down}        ALL RIGHTS RESERVED."
+510 @P"{white} * *APOLLO64 SYSTEM DISK CONFIG {yellow}V1.1{white}* *"
+520 @P"{down}{lightgray}   COPYRIGHT (C) 2026 BY JEFF HEATON"
+530 @P"{lightblue}   LGPL V3  {white}-  {cyan}WWW.HEATONRESEARCH.COM"
 540 @P"{down}{yellow}{rvs}WHAT DRIVE HOLDS THE SYS FILES>";:@I1,2,A$:DV=VAL(A$)
 541 IFDV<8ORDV>15THEN540
 545 DEFFNH(X)=INT(X/256):DEFFNL(X)=X-(FNH(X)*256)

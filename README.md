@@ -1,10 +1,10 @@
 # Apollo64 BBS for the Commodore 64
 
-![Apollo64 BBS](apollo64.png)
+![Apollo64 V1.1 boot screen in VICE](docs/splash.png)
 
 Apollo64 was the software behind Jeff Heaton’s Mission Control BBS in the 314 area code.
 
-This project rebuilds **Apollo64 V1.0 #0003** on a single 1541 disk. The BBS still runs in Commodore BASIC V2 and 6510 assembly. The original repository snapshot is tagged `1989-classic-apollo64`. Both original D64s are preserved.
+This project rebuilds **Apollo64 V1.1** on a single 1541 disk. The BBS still runs in Commodore BASIC V2 and 6510 assembly. The original repository snapshot is tagged `1989-classic-apollo64`. Both original D64s and the [original screenshots](apollo64.png) are preserved.
 
 ## Build
 
@@ -29,7 +29,7 @@ LOAD"*",8,1
 RUN
 ```
 
-1. Wait for the time prompt. For a period example, enter `091500`, `A`, `09`, `18`, and `89`, pressing Return after each answer. The year prompt still supplies `19`.
+1. Enter the time, AM or PM, month, day, and year. For 9:15 AM on December 28, 2026, enter `091500`, `A`, `12`, `28`, and `2026`, pressing Return after each answer. Four-digit years from 1900 through 2155 work. Two-digit years `80`–`99` mean 1980–1999 and `00`–`79` mean 2000–2079.
 2. Press **Space** at the maintenance countdown. The original system disk lacks the `+OVL EVENT` program.
 3. At the callers screen, press **L** for a local session. Press **Return**, then **Delete** at the graphics prompt. Apollo64 asks for a user ID or handle.
 
@@ -51,11 +51,12 @@ Edit a numbered line and use `SAVE"MY EDIT",8` to keep a separate copy. The laun
 | Command | What it checks |
 | --- | --- |
 | `make test` | BASIC tokenization, directory order, file contents, relative records, block allocation, resizing and reproducibility |
-| `make classic` | The tests above plus a strict byte comparison with the 1989 release. The fixes intentionally change `+APOLLO64` and `+OVL SYSOP 1`. |
-| `make smoke` | Log in by handle and by user number in VICE. Both must reach BBS stats with the right handle on disposable disks. |
+| `make classic` | The tests above plus a strict byte comparison with the 1989 release. The fixes intentionally change `INTERFACE`, `+APOLLO64` and `+OVL SYSOP 1`. |
+| `make smoke` | Check the splash and sysop panel in VICE, then log in by handle and by user number. Both must reach BBS stats with the right handle on disposable disks. |
 | `make integrity` | Run VICE with a 1541 and check the saved user records, feedback and catalogs, including a timeout and a full disk. |
 | `make stability` | Exercise log flushes, feedback exits, invalid input, unreadable posts and Punter uploads in VICE. |
 | `make correctness` | Check caller time and counts, the post office, download lookup, baud rates and saved sysop settings in VICE. |
+| `make y2k` | Run the clock through midnight on New Year's Eve 1999 in VICE and verify leap years, saved dates and scans across centuries. |
 
 The VICE tests run in console mode using temporary disk copies. They leave your session disks alone. Set `VICE=/path/to/x64sc` if needed. The longer suites boot several disks and can take a few minutes.
 
@@ -71,4 +72,6 @@ Probably not of much use in this day and age, but this was one of my earliest at
 
 ## License
 
-[GNU Lesser General Public License, version 3](LICENSE)
+Copyright (c) 2026 [Jeff Heaton](https://www.heatonresearch.com)
+
+[GNU Lesser General Public License, version 3 (LGPL v3)](LICENSE)

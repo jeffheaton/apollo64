@@ -5,7 +5,7 @@ TASS_DIR := .tools/64tass-$(TASS_VERSION)
 TASS ?= $(TASS_DIR)/64tass
 TASS_SHA256 := 293d07eee73e0c6053fed60b65ed6f0559c7266f703b8ded92b25f2817c50ac8
 
-.PHONY: all test classic smoke integrity stability correctness run
+.PHONY: all test classic smoke integrity stability correctness y2k run
 
 # Refresh the distribution disk, even if an emulator has written to it.
 all:
@@ -43,6 +43,9 @@ stability: all
 
 correctness: all
 	$(PYTHON) -m tools.correctness "$(VICE)"
+
+y2k: all
+	$(PYTHON) -m tools.y2k "$(VICE)"
 
 # Each session gets its own writable disk, safe from subsequent builds.
 run: all

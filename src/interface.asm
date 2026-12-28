@@ -1,10 +1,10 @@
-; Apollo64 V1.0 #0003, 6510 interface for the Commodore 64
+; Apollo64 V1.1, 6510 interface for the Commodore 64
 ;
 ; Recovered from side 1. The unpacked BOOT supplies $b000-$b967 and
 ; $c000-$cffe. The separate SCREEN program fills $bd00-$bd89 in the gap.
 ; This is a disassembly. Names and comments are reconstructed, drawing on
-; a64-interface.asm where the two versions agree. Keep the original disk
-; behavior, including seemingly redundant instructions and unused bytes.
+; a64-interface.asm where the two versions agree. The calendar now uses
+; part of the unused space below SCREEN. Keep the BASIC entry points fixed.
 ;
 ; Assemble with 64tass in its default text mode. The PRG header sets $b000.
 ; The interface accesses RAM at $b000-$bfff by banking BASIC out.
@@ -86,7 +86,11 @@ page_lines         = $035a
 auto_caps          = $035b
 previous_char      = $035c
 fast_mode          = $035d
-year               = $035e
+year               = $035e     ; Years since 1900.
+clock_state        = $035f     ; 0 normal, 1 setting time, 2 saw 11:59 PM.
+parsed_month       = $0360     ; SYS 49209 results, zero month means invalid.
+parsed_day         = $0361
+parsed_year        = $0362     ; Years since 1900.
 cursor_sprite      = $0380
 baud_timer         = $03e8
 result             = $03fc
@@ -252,33 +256,32 @@ clear_status_byte:
         lda last_char
         sta status_bar+19
 
-; Use the CIA 2 clock for session time. CIA 1 measures idle time.
+; Reading hours latches the CIA 2 clock through the tenths read below.
+; BASIC suspends the calendar while setting the time and date.
+        lda hours
+        ldx clock_state
+        cpx #1
+        beq copy_status_name
+        jsr check_midnight
+
+; Count each minute once at second 1. CIA 1 measures idle time.
         lda seconds
         cmp #$01
         bne check_second
         lda flag
-        bne check_second
-        lda #$01
-        sta flag
+        bne copy_status_name
+        inc flag
         lda minutes_left
-        beq check_midnight
+        beq copy_status_name
         dec minutes_left
-check_midnight:
-        lda hours
-        cmp #$12
-        bne check_second
-        lda minutes
-        cmp #$00
-        bne check_second
-        jsr new_day
         jmp copy_status_name
 
 check_second:
-        lda seconds
-        cmp #$02
-        bne copy_status_name
         lda #$00
         sta flag
+        jmp copy_status_name
+
+        .fill $b0d4 - *, 0
 
 ; Build up to two rows of status information in status_bar.
 copy_status_name:
@@ -332,7 +335,8 @@ copy_name_byte:
         sta status_bar+39
         lda tenths
 
-; Synchronize the KERNAL jiffy clock on the hour.
+; Synchronize the KERNAL jiffy clock on the hour. The hour tables map
+; index 12 (12 AM) to midnight and index 24 (12 PM) to noon.
         lda temp1
         pha
         lda temp2
@@ -553,23 +557,24 @@ irq_done:
 ; Advance the calendar and reset the daily counters.
 new_day:
         jsr clear_stats
-        inc day
-        ldy month
-        dey
-        lda days,y
+        ldx month
+        lda year
+        jsr days_in_month
         cmp day
-        bne date_done
+        bne next_day
+        cpx #12
+        bne next_month
+        jmp next_year
+next_month:
         inc month
-        lda #$01
+        lda #1
         sta day
-        lda month
-        cmp #$0d
-        bne date_done
-        lda #$01
-        sta month
-        inc year
-date_done:
         rts
+next_day:
+        inc day
+        rts
+
+        .fill $b321 - *, 0
 
 ; Return the two decimal digits in X and Y.
 fig_num:
@@ -1061,7 +1066,7 @@ status_bar:
 last_key:
         .byte 0
 days:
-        .byte $20,$1e,$20,$1f,$20,$1f,$20,$20,$1f,$20,$1f,$20
+        .byte 31,28,31,30,31,30,31,31,30,31,30,31
 table1:
         .byte $00,$03,$06,$09,$0d,$10,$13,$17,$1a,$1d,$20,$24
         .byte $00,$2a,$2e,$31,$34,$38,$3b,$3e,$41,$45,$48,$4b
@@ -1077,7 +1082,7 @@ table3:
 
         .enc "screen"
 panel_title:
-        .text "APOLLO64 V1.0",0
+        .text "APOLLO64 V1.1",0
 panel_keys1:
         .text "<F1>-CHAT <F5>-SHUT <F3>-FAST MODE",0
 panel_keys2:
@@ -1085,7 +1090,7 @@ panel_keys2:
 panel_keys3:
         .text "<F7>-STATUS BAR TOGGLE <F8>-INST. LOGOFF",0
 panel_credit:
-        .text "COPYRIGHT (C)1989 BY JEFF HEATON",0
+        .text "(C) 2026 JEFF HEATON  -  LGPL V3",0
         .enc "none"
 
 ; Paint the five-row sysop help panel at the bottom of the screen.
@@ -1313,6 +1318,214 @@ noise_byte:
         jsr wait_tx
         rts
 
+        .fill $b970 - *, 0
+
+; A = years since 1900, X = month (1-12). Return its length in A.
+; The only non-leap centuries in 1900-2155 are 1900 and 2100.
+days_in_month:
+        cpx #2
+        bne ordinary_month
+        cmp #0
+        beq ordinary_month
+        cmp #200
+        beq ordinary_month
+        and #3
+        bne ordinary_month
+        lda #29
+        rts
+ordinary_month:
+        lda days-1,x
+        rts
+
+; At 12/31/2155 the byte cannot represent another year. Keep the
+; last representable date while the daily counters continue to reset.
+next_year:
+        ldx year
+        inx
+        beq year_limit
+        stx year
+        lda #1
+        sta month
+        sta day
+year_limit:
+        rts
+
+; Arm at 11:59 PM. Only the transition to 12 AM advances the day.
+; A = latched CIA hour (BCD, bit 7 = PM), X = previous clock_state.
+check_midnight:
+        cmp #$91
+        bne check_am
+        lda minutes
+        cmp #$59
+        bne disarm_midnight
+        lda #2
+        sta clock_state
+        rts
+check_am:
+        cmp #$12
+        bne disarm_midnight
+        cpx #2
+        bne disarm_midnight
+        jsr new_day
+disarm_midnight:
+        lda #0
+        sta clock_state
+        rts
+
+        .fill $ba00 - *, 0
+
+; Called with BASIC banked out, both on initialization and at midnight.
+clear_stats:
+        ldy #$00
+        tya
+clear_stat_byte:
+        sta daily_stats,y
+        iny
+        cpy #$06
+        bne clear_stat_byte
+        rts
+
+; Normalize an old MM/DD/YY date, MM/DD/YYYY, or the eight-digit
+; YYYYMMDD used in new relative records. A = length, X/Y = BASIC string.
+; Leave the destination alone on errors (including the new-user marker).
+parse_date:
+        stx string_ptr
+        sty string_ptr+1
+        ldx #0
+        stx parsed_month
+        stx line_length
+        cmp #10
+        beq copy_date
+        cmp #8
+        beq date_eight
+        rts
+date_eight:
+        ldy #2
+        lda (string_ptr),y
+        cmp #"/"
+        beq short_date
+compact_date:
+        ldy date_order,x
+        lda (string_ptr),y
+        sta utl_buffer,x
+        inx
+        cpx #10
+        bne compact_date
+        lda #"/"
+        sta utl_buffer+2
+        sta utl_buffer+5
+        bne validate_date
+date_order:
+        .byte 4,5,0,6,7,0,0,1,2,3
+short_date:
+        ldy #7
+        lda (string_ptr),y
+        sta utl_buffer+9
+        dey
+        lda (string_ptr),y
+        sta utl_buffer+8
+        cmp #"8"
+        bcs old_century
+        lda #"2"
+        ldx #"0"
+        bne store_century
+old_century:
+        lda #"1"
+        ldx #"9"
+store_century:
+        sta utl_buffer+6
+        stx utl_buffer+7
+        lda #6
+copy_date:
+        tay
+copy_date_char:
+        dey
+        lda (string_ptr),y
+        sta utl_buffer,y
+        tya
+        bne copy_date_char
+validate_date:
+        lda utl_buffer+2
+        cmp #"/"
+        bne date_invalid
+        lda utl_buffer+5
+        cmp #"/"
+        bne date_invalid
+        ldx #6
+        jsr date_pair
+        bcs date_invalid
+        sec
+        sbc #19
+        cmp #3
+        bcs date_invalid
+        tay
+        lda century_offset,y
+        sta parsed_year
+        ldx #8
+        jsr date_pair
+        bcs date_invalid
+        adc parsed_year
+        bcs date_invalid
+        sta parsed_year
+        ldx #3
+        jsr date_pair
+        bcs date_invalid
+        beq date_invalid
+        sta parsed_day
+        ldx #0
+        jsr date_pair
+        bcs date_invalid
+        beq date_invalid
+        cmp #13
+        bcs date_invalid
+        tax
+        lda parsed_year
+        jsr days_in_month
+        cmp parsed_day
+        bcc date_invalid
+        stx parsed_month
+        lda #10
+        sta line_length
+date_invalid:
+        rts
+
+century_offset:
+        .byte 0,100,200
+
+; Parse exactly two decimal digits. Carry set on invalid input.
+date_pair:
+        lda utl_buffer,x
+        sec
+        sbc #"0"
+        cmp #10
+        bcs date_invalid
+        tay
+        lda utl_buffer+1,x
+        sec
+        sbc #"0"
+        cmp #10
+        bcs date_invalid
+        adc tens,y
+        rts
+tens:
+        .byte 0,10,20,30,40,50,60,70,80,90
+
+init_cursor:
+        ldy #0
+        tya
+        sta sprite_enable
+clear_sprite:
+        sta cursor_sprite,y
+        iny
+        cpy #$40
+        bne clear_sprite
+        lda #$ff
+        sta cursor_sprite+21
+        sta cursor_sprite+24
+        lda #$0e
+        sta sprite_ptr_1
+        rts
+
         .fill $bd00 - *, 0
 
 ; SCREEN from side 1. Local screen output with border, background and SID effects.
@@ -1412,33 +1625,21 @@ interface:
         jmp read_set              ; SYS 49203
         jmp blocks                ; SYS 49206
 
-clear_stats:
-        ldy #$00
-        tya
-clear_stat_byte:
-        sta daily_stats,y
-        iny
-        cpy #$06
-        bne clear_stat_byte
-        rts
+; SYS 49209,source$,destination$ returns MM/DD/YYYY and binary fields.
+        .cerror * != 49209, "Calendar entry moved"
+normalize_date:
+        jsr get_string
+        pha
+        jsr basic_out
+        pla
+        jsr parse_date
+        jsr basic_in
+        jsr comma
+        jmp to_string
 
 ; Initialize the cursor, IRQ, serial buffers, BASIC extensions and output hook.
 start:
         jsr restor
-        ldy #$00
-        tya
-clear_sprite:
-        sta cursor_sprite,y
-        iny
-        cpy #$40
-        bne clear_sprite
-        lda #$02
-        sta sprite_enable
-        lda #$ff
-        sta cursor_sprite+21
-        sta cursor_sprite+24
-        lda #$0e
-        sta sprite_ptr_1
         sei
         lda #<irq_entry
         sta irq_vec
@@ -1489,13 +1690,14 @@ irq_ready:
         lda #>crash2
         sta brk_vec+1
         jsr basic_out
+        jsr init_cursor
         jsr draw_panel
-        jsr basic_in
         lda initialized
         bne install_output
         inc initialized
         jsr clear_stats
 install_output:
+        jsr basic_in
         lda chrout_vec
         sta saved_chrout
         lda chrout_vec+1
@@ -1573,11 +1775,7 @@ parse_k:
         bne parse_j
         jsr chrget
         jsr get_key
-        lda last_char
-        sta utl_buffer
-        lda #$01
-        sta line_length
-        jmp to_string
+        jmp key_result
 
 parse_j:
         cmp #"J"
@@ -1591,6 +1789,7 @@ parse_g:
         bne parse_d
         jsr chrget
         jsr get
+key_result:
         lda last_char
         sta utl_buffer
         lda #$01
@@ -1667,10 +1866,6 @@ print_literal:
 
 skip_literal:
         jsr chrget
-        nop
-        nop
-        nop
-        nop
         ldy #$00
         lda (txtptr),y
         beq semi
@@ -1711,6 +1906,18 @@ print_var_done:
 print_length:
         .byte 0
 
+; The extra sprite DMA on a VIC-II bad line can delay the KERNAL long
+; enough to miss the 1541's end-of-information pulse. Show the cursor
+; while waiting for input and release the bus before returning to BASIC.
+cursor_on:
+        ldx #2
+        bne set_cursor
+cursor_off:
+        ldx #0
+set_cursor:
+        stx sprite_enable
+        rts
+
 ; @K blocks until input, carrier loss or timeout.
 get_key:
         lda #$00
@@ -1719,6 +1926,7 @@ get_key:
         sta idle_tenths
         sta result
 wait_key:
+        jsr cursor_on
         lda online
         beq check_timeout
         lda carrier
@@ -1728,6 +1936,9 @@ check_timeout:
         cmp #$02
         beq key_timeout
         jsr my_getin
+        cmp #0
+        beq wait_key
+        jsr cursor_off
         jsr functions
         beq wait_key
         sta last_char
@@ -2038,6 +2249,8 @@ enter_chat:
 
 ; Mini terminal.
 term:
+        jsr cursor_on
+term_loop:
         jsr clrchn
         jsr getin
         beq term_receive
@@ -2050,11 +2263,11 @@ term_receive:
         jsr clrchn
         pla
         jsr chrout
-        jmp term
+        jmp term_loop
 
 term_done:
-        jsr clrchn
-        rts
+        jsr cursor_off
+        jmp clrchn
 
 ; Read logical file 2, discarding input in local or fast mode.
 modem_in:
@@ -2497,6 +2710,7 @@ next_color:
 
 ; Queue BASIC commands through the keyboard buffer on timeout, crash or abort.
 timeout:
+        jsr cursor_off
         jsr basic_in
         jsr clrchn
         ldy #$00
@@ -2510,7 +2724,7 @@ queue_timeout:
         jmp warm
 
 crash1:
-        lda sprite_enable
+        lda initialized
         beq warm_start
         lda online
         bne crash_entry
@@ -2562,6 +2776,7 @@ print_break:
         jmp crash_entry
 
 abort:
+        jsr cursor_off
         jsr basic_in
         ldx #$fa
         txs

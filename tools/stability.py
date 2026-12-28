@@ -80,6 +80,8 @@ def input_guards(emulator):
     m.wait("reg_line", "=", 40060)
     m.wait("get_key", "check" + RETURN, 2000)
     m.wait("reg_line", "1", 540)
+    m.expect("COPYRIGHT (C) 2026 BY JEFF HEATON")
+    m.expect("LGPL V3  -  WWW.HEATONRESEARCH.COM")
     m.wait("get_key", "8" + RETURN, 891)
     m.wait("get_key", "n", 51080)
     m.wait("get_key", "5", 15070)
@@ -107,6 +109,7 @@ def message_read_error(emulator):
     m.wait("reg_line", "a", 3400)
     m.wait("get_key", "0" + RETURN, 2000)
     m.expect("HELLO WORLD")
+    m.expect("09:15 AM - 09/18/1989")
     m.expect("COMMAND")
     # Skip the PRG load address, board flag and final carriage return.
     index = base[3:-1]
@@ -195,6 +198,7 @@ def upload(emulator, disconnect):
                 or stats[8].strip() != b"0" or stats[10].strip() != b"0"):
             raise SystemExit("Interrupted upload treated as a success")
     elif (after.read("TINY") != payload or not catalog.startswith(initial)
+          or b"UPLOADED ON 09/18/1989 BY SYSOP" not in catalog[len(initial):]
           or catalog[len(initial):].count(b"TINY.P") != 1 or activity.count(b"UL:TINY") != 1
           or stats[8].strip() != b"1" or stats[10].strip() != b"2"):
         raise SystemExit("Missing file, log, catalog entry or credits for completed upload")

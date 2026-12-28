@@ -165,7 +165,9 @@ def download(emulator, case):
                 m.expect("TINY.P" if case == "tiny" else "64GAME,P")
                 m.wait("get_key", "1", 54003)
                 m.expect("DOWNLOAD NOW!")
-    after = m.run(emulator, image, f"download lookup {case}")
+    # The three-name queue rereads the whole catalog for each lookup.
+    after = m.run(emulator, image, f"download lookup {case}",
+                  cycles=500_000_000 if case == "multi" else 400_000_000)
     if after.read("+CATALOG 1") != Disk(image).read("+CATALOG 1"):
         raise SystemExit(f"Download lookup changed the catalog for {case}")
     print(f"VICE verified download lookup {case}", flush=True)
