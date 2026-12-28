@@ -1,0 +1,6 @@
+*.d64 binary
+*.png binary
+a64_bas.txt -text
+a64-interface.asm -text
+src/*.bas text eol=lf
+src/*.asm text eol=lf

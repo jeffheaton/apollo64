@@ -1,10 +1,69 @@
-Apollo64 BBS for the Commodore 64
-=================================
+# Apollo64 BBS for the Commodore 64
 
-![MergeLife](https://raw.githubusercontent.com/jeffheaton/apollo64/master/apollo64.png)
+![Apollo64 BBS](apollo64.png)
+
+Apollo64 was the software behind Jeff Heaton’s Mission Control BBS in the 314 area code.
+
+This project rebuilds **Apollo64 V1.0 #0003** on a single 1541 disk. The BBS still runs in Commodore BASIC V2 and 6510 assembly. The original repository snapshot is tagged `1989-classic-apollo64`. Both original D64s are preserved.
+
+## Build
+
+Run this in the project directory on macOS or Linux.
+
+```sh
+make
+```
+
+The result is **`build/apollo64.d64`**. The build uses Python 3.9 or newer, GNU Make, and 64tass. On the first run, Make downloads a pinned 64tass source archive, checks its SHA-256 digest and compiles it under `.tools/`. This requires curl, shasum, tar with xz support, and a C compiler. Later builds work offline. If 64tass is already installed, use `make TASS=64tass` to skip the download.
+
+**Run a copy of the disk.** Apollo64 writes to its system disk. Each build replaces `build/apollo64.d64` with a fresh image containing the original board's data. Treat that historical data as private before putting a board online.
+
+## Start the BBS
+
+With VICE's `x64sc` on your path, run `make run`. This starts an NTSC C64 with a new writable disk in `build/session.*/` and prints the path. To resume that board, mount the same session disk again. Set `VICE=/path/to/x64sc` on the Make command line if needed.
+
+On a C64, attach the disk as drive 8 and type
+
+```basic
+LOAD"*",8,1
+RUN
+```
+
+1. Wait for the time prompt. For a period example, enter `091500`, `A`, `09`, `18`, and `89`, pressing Return after each answer. The year prompt still supplies `19`.
+2. Press **Space** at the maintenance countdown. The original system disk lacks the `+OVL EVENT` program.
+3. At the callers screen, press **L** for a local session. Press **Return**, then **Delete** at the graphics prompt. Apollo64 asks for a user ID or handle.
+
+## Edit the BASIC
+
+Open [src/apollo.bas](src/apollo.bas) in a text editor. For a first experiment, change the text inside the quotes on line 43030, save, and run `make` again. Keep the line numbers in ascending order. The tokenizer accepts uppercase BASIC, Apollo's `@` commands, named controls such as `{clr}` and `{white}`, shifted letters such as `{shift-A}`, and raw PETSCII bytes such as `{$93}`. See [the tokenizer](tools/basic.py) for the complete list.
+
+The BASIC on the disk is also editable. On a freshly reset C64, use a working copy of the disk and type
+
+```basic
+LOAD"+APOLLO64",8
+LIST 43030
+```
+
+Edit a numbered line and use `SAVE"MY EDIT",8` to keep a separate copy. The launcher looks for `+APOLLO64`. Use `BOOT` to run the BBS so the machine code and buffers are set up first. Changes made on the C64 stay on that disk. The next build reads the listings under `src/`.
+
+## Check the build
+
+| Command | What it checks |
+| --- | --- |
+| `make test` | BASIC tokenization, directory order, file contents, relative records, block allocation, resizing and reproducibility |
+| `make classic` | The tests above plus a byte comparison with the original release. Intentional source edits can fail this comparison. |
+| `make smoke` | Boot through the local user ID prompt in VICE on a disposable disk, with an emulated 1541 |
+
+See [Recovery and disk layout](docs/recovery.md) for the source map, memory constraints, and known gaps in the archive.
+
+## Jeff’s original project notes
 
 This is a [BBS system](https://en.wikipedia.org/wiki/Bulletin_board_system) that I wrote back in the late 1980s.  This was to run the Mission Control BBS in area code 314, it still appears on a few [old BBS lists](http://happy.kiev.ua/pub/nodelist/old/nodelist/1990/nodelist.313).  The BBS is written about half in [CBM basic](https://en.wikipedia.org/wiki/Commodore_BASIC) and half in [6510 assembly code](https://en.wikipedia.org/wiki/MOS_Technology_6510) for speed. It spread from my Mission Control BBS to a number of other systems. This system was useful because it provided many of the features available in the Color 64 BBS system, but did not require a [1764 RAM Expansion Unit](https://en.wikipedia.org/wiki/Commodore_REU).
 
-I did find two working .D64 image files of it on the net, I believe from another 314 area BBS.  All are included here.  
+I did find two working .D64 image files of it on the net, I believe from another 314 area BBS.  All are included here.
 
 Probably not of much use in this day and age, but this was one of my earliest attempts at a decent length program.  I do not miss line-number BASIC one bit!
+
+## License
+
+[GNU Lesser General Public License, version 3](LICENSE)
