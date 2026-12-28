@@ -6,10 +6,10 @@ from tools.d64 import Disk, offset, system_disk
 from tools.smoke import Monitor, RETURN, test_disk
 
 
-def main_menu():
+def main_menu(handle="SYSOP"):
     m = Monitor()
     m.boot()
-    m.login("1")
+    m.login("1", handle)
     m.wait("get_key", line=6710)
     m.wait("get_key", RETURN, 2000)
     return m

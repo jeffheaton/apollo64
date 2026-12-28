@@ -5,13 +5,13 @@ TASS_DIR := .tools/64tass-$(TASS_VERSION)
 TASS ?= $(TASS_DIR)/64tass
 TASS_SHA256 := 293d07eee73e0c6053fed60b65ed6f0559c7266f703b8ded92b25f2817c50ac8
 
-.PHONY: all test classic smoke integrity run
+.PHONY: all test classic smoke integrity stability run
 
 # Refresh the distribution disk, even if an emulator has written to it.
 all:
 	mkdir -p build
 	"$(TASS)" -q --cbm-prg -Wall -Werror --labels=build/interface.lbl -o build/interface.prg src/interface.asm
-	"$(TASS)" -q --cbm-prg -Wall -Werror -o build/punter.prg src/punter.asm
+	"$(TASS)" -q --cbm-prg -Wall -Werror --labels=build/punter.lbl -o build/punter.prg src/punter.asm
 	$(PYTHON) -m tools.build
 
 # A local, pinned toolchain. Set TASS=64tass to use an existing installation.
@@ -37,6 +37,9 @@ smoke: all
 
 integrity: all
 	$(PYTHON) -m tools.integrity "$(VICE)"
+
+stability: all
+	$(PYTHON) -m tools.stability "$(VICE)"
 
 # Each session gets its own writable disk, safe from subsequent builds.
 run: all

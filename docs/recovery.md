@@ -43,6 +43,16 @@ The overlay stages one file at a time on the selected drive. It needs space for 
 
 Run `make integrity` to [exercise the fixes](../tools/integrity.py) on disposable VICE disks. The tests drive the actual BASIC prompts, advance the emulated idle clock for timeouts and inspect the resulting D64 files after VICE exits.
 
+## Stability checks
+
+Run `make stability` for the [VICE regression tests](../tools/stability.py).
+
+* **Command log.** The 240-byte flush uses channels 12 and 13 so it preserves the selected command, its drive and its open channels. The tests vary the test handle by one character to reach 239, 240 and 241 bytes with the same command sequence. Login failures record the user number. The test checks that neither successful nor failed verification answers appear in `+LOG`. Existing log files can still contain old entries.
+* **Feedback.** Sending, declining and canceling feedback return to the menu that requested it. The logoff test tries all three before leaving the board and checks that only the submitted message was appended.
+* **Messages.** A failed open or invalid header skips the post without deleting its file or index entry. The test gives the first post the wrong disk file type, reads the next one and compares both files and the index in C64 memory. The assembly reader still accepts either a byte of `$01` or physical EOF at the end of a message body. It cannot always detect a truncated body.
+* **Uploads.** Punter receives into `+A64.UP` on the destination disk. Apollo checks the receiver and drive results before renaming the file and granting credit. A preexisting staging file blocks uploads. Inspect it before removing it after a power failure. The tests feed packets into the emulated KERNAL receive buffer and simulate carrier loss during the final handshake. They check the file, catalog, activity log and credits. This leaves the original 6510 receiver in control of the transfer result. Physical modem timing remains untested.
+* **Input.** The tests enter zero and then 300 baud in MiniTerm, and try Delete on an empty sysop ad before editing it.
+
 ## Editing constraints
 
 * The main file has the conventional `$0801` header. Once relocated, its first free byte is `$0F01` plus the PRG length minus the two-byte header. Variables, arrays and strings also need space below `$A000`. The build rejects outright overlaps, but the remaining memory is shared.

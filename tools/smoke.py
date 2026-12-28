@@ -12,12 +12,16 @@ from tools.d64 import Disk, offset
 RETURN = r"\x0d"
 
 
+def labels(program):
+    listing = Path(f"build/{program}.lbl").read_text()
+    return dict(re.findall(r"^(\w+)\s*=\s*(\$[0-9a-fA-F]+)", listing, re.MULTILINE))
+
+
 class Monitor:
     """Queue keystrokes at actual C64 prompts, independent of host speed."""
 
     def __init__(self):
-        self.labels = dict(re.findall(r"^(\w+)\s*=\s*(\$[0-9a-fA-F]+)",
-                                      Path("build/interface.lbl").read_text(), re.MULTILINE))
+        self.labels = labels("interface")
         self.commands = []
         self.checks = []
 
@@ -34,12 +38,13 @@ class Monitor:
             self.commands.append(f"keybuf {keys}")
         self.commands.extend(["x", "delete 1"])
 
-    def expect(self, text, region="$0400 $07e7"):
+    def expect(self, expected, region="$0400 $07e7"):
+        """Find screen text or compare a memory range with exact bytes."""
         name = f"check{len(self.checks)}.bin"
         self.commands.append(f'bsave "{name}" 0 {region}')
-        self.checks.append((name, text))
+        self.checks.append((name, expected))
 
-    def boot(self):
+    def boot_to_idle(self):
         self.wait("reg_line")
         self.expect("PLEASE ENTER TIME(HHMMSS)>")
         for answer in ("091500", "a", "09", "18"):
@@ -47,6 +52,9 @@ class Monitor:
         self.wait(None, "89" + RETURN, 55311)
         self.wait(None, r"\x20", 10030)  # Skip the missing EVENT overlay.
         self.expect("CALLERS.")
+
+    def boot(self):
+        self.boot_to_idle()
         self.local_call()
 
     def local_call(self):
@@ -55,12 +63,12 @@ class Monitor:
         self.wait("reg_line", r"\x14", 6010)
         self.expect("PLEASE ENTER USER ID#")
 
-    def login(self, user):
+    def login(self, user, handle="SYSOP"):
         self.wait("reg_line", user + RETURN, 10190)
         self.wait("reg_line", "check" + RETURN, 10208)
         self.wait(None, "1234" + RETURN, 10270)
         self.expect("BBS STATS")
-        self.expect("SYSOP", "$02bc $02c5")  # Handle in the status panel.
+        self.expect(handle, "$02bc $02c5")  # Handle in the status panel.
 
     def run(self, emulator, image, case):
         executable = shutil.which(emulator)
@@ -81,15 +89,22 @@ class Monitor:
                 raise SystemExit((result.stdout + result.stderr).decode(errors="replace")
                                  + f"\nVICE failed during {case}")
             for name, prompt in self.checks:
+                dump = temp / name
+                if not dump.exists():
+                    raise SystemExit(f"{case} failed: missing VICE dump {name}")
+                data = dump.read_bytes()
+                if isinstance(prompt, bytes):
+                    if data != prompt:
+                        raise SystemExit(f"{case} failed: unexpected memory contents in {name}")
+                    continue
                 # Ignore the character set and reverse video bits in screen RAM.
                 expected = bytes(ord(c) & 63 for c in prompt)
-                dump = temp / name
-                if not dump.exists() or expected not in bytes(b & 63 for b in dump.read_bytes()):
+                if expected not in bytes(b & 63 for b in data):
                     raise SystemExit(f"{case} failed: missing {prompt} in {name}")
             return Disk((temp / "test.d64").read_bytes())
 
 
-def test_disk():
+def test_disk(handle="SYSOP"):
     # Give record 1 test credentials only on the disposable disk. Keep the
     # original record length and the 1541 relative file's side sector intact.
     image = bytearray(Path("build/apollo64.d64").read_bytes())
@@ -98,9 +113,10 @@ def test_disk():
     start = offset(*log.start) + 2
     size = log.metadata[2]
     fields = image[start:start + size].split(b"\r")
+    fields[0] = handle.encode("ascii")
     fields[1] = b"CHECK"
     fields[6] = b"555-555-1234"
-    record = b"\r".join(fields)
+    record = b"\r".join(fields).ljust(size, b"\r")
     if len(record) != size:
         raise ValueError("unexpected user record layout")
     image[start:start + size] = record
